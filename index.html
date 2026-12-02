@@ -1,0 +1,1105 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#176b45">
+
+    <meta name="description"
+        content="BILADTRACK - Solar Drying Location and Weather Monitoring System">
+
+    <title>BILADTRACK | Solar Drying Monitor</title>
+
+    <!-- MAIN CSS -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- LEAFLET MAP CSS -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    >
+
+    <!-- EXTRA CSS FOR CROP LOCATION FEATURES -->
+    <style>
+        /* CROP LOCATION FILTER */
+
+        .crop-location-filter {
+            background: #F3F9F5;
+            border: 1px solid #DCEBE1;
+            border-radius: 15px;
+            padding: 22px;
+            margin-top: 25px;
+        }
+
+        .crop-location-filter label {
+            display: block;
+            font-weight: 700;
+            margin-bottom: 9px;
+            color: #155B40;
+        }
+
+        .location-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            margin-top: 16px;
+            font-size: 13px;
+        }
+
+        .location-legend span {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .legend-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .legend-dot.verified {
+            background: #23845B;
+        }
+
+        .legend-dot.recommended {
+            background: #F4BB52;
+        }
+
+        /* DRYING LOCATION DIRECTORY */
+
+        .drying-location-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+
+        .drying-location-card {
+            background: #FFFFFF;
+            border: 1px solid #E2EBE5;
+            border-radius: 14px;
+            padding: 20px;
+            transition: 0.25s ease;
+        }
+
+        .drying-location-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 20px rgba(35, 80, 57, 0.10);
+            border-color: #55B98A;
+        }
+
+        .crop-location-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 45px;
+            height: 45px;
+            background: #E5F5EB;
+            border-radius: 12px;
+            font-size: 24px;
+            margin-bottom: 12px;
+        }
+
+        .drying-location-card h3 {
+            color: #155B40;
+            margin-bottom: 7px;
+        }
+
+        .drying-location-card p {
+            color: #718078;
+            font-size: 13px;
+            margin-bottom: 13px;
+        }
+
+        .location-type {
+            display: inline-block;
+            background: #FFF4DA;
+            color: #856016;
+            padding: 5px 9px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        /* MARKER POPUP BUTTON */
+
+        .analyze-marker-button {
+            background: #23845B;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 9px 13px;
+            margin-top: 8px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .analyze-marker-button:hover {
+            background: #155B40;
+        }
+
+        /* ANALYSIS BUTTON */
+
+        #calculateButton {
+            width: 100%;
+            padding: 16px 25px;
+            background: linear-gradient(135deg, #176B45, #36A875);
+            color: white;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 15px rgba(35, 132, 91, 0.22);
+            transition: all 0.3s ease;
+        }
+
+        #calculateButton::before {
+            content: "☀ ";
+        }
+
+        #calculateButton:hover {
+            background: linear-gradient(135deg, #155B40, #23845B);
+            transform: translateY(-3px);
+            box-shadow: 0 9px 20px rgba(35, 132, 91, 0.3);
+        }
+
+        #calculateButton:active {
+            transform: scale(0.97);
+        }
+
+        @media (max-width: 750px) {
+            .drying-location-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 500px) {
+            .drying-location-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <!-- =====================================
+         HEADER
+    ====================================== -->
+
+    <header class="header">
+
+        <div class="header-content">
+
+            <a href="#dashboard" class="logo">
+
+                <span class="logo-icon">☀️</span>
+
+                <div>
+                    <h1>BILADTRACK</h1>
+                    <p>SOLAR DRYING MONITORING SYSTEM</p>
+                </div>
+
+            </a>
+
+            <nav class="main-nav">
+
+                <a href="#dashboard">Dashboard</a>
+                <a href="#location-section">Locations</a>
+                <a href="#drying-locations">Crop Areas</a>
+                <a href="#weather-section">Weather</a>
+                <a href="#forecast-section">Forecast</a>
+                <a href="#analysis-section">Analysis</a>
+
+            </nav>
+
+        </div>
+
+    </header>
+
+
+    <!-- =====================================
+         MAIN CONTENT
+    ====================================== -->
+
+    <main class="container" id="dashboard">
+
+
+        <!-- =====================================
+             WELCOME SECTION
+        ====================================== -->
+
+        <section class="welcome">
+
+            <div class="welcome-content">
+
+                <div>
+
+                    <span class="welcome-label">
+                        SOLAR DRYING MONITORING
+                    </span>
+
+                    <h2>
+                        Monitor Weather Conditions
+                        <span>for Better Solar Drying</span>
+                    </h2>
+
+                    <p>
+                        Search for agricultural locations across Mindanao,
+                        monitor real-time weather conditions, view forecasts,
+                        and evaluate the suitability of an area for drying
+                        agricultural products.
+                    </p>
+
+                </div>
+
+                <div class="welcome-icon">
+                    ☀️
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             LOCATION SECTION
+        ====================================== -->
+
+        <section class="panel" id="location-section">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-tag">
+                        LOCATION MONITORING
+                    </span>
+
+                    <h2>Find a Solar Drying Location</h2>
+
+                    <p>
+                        Search for a city or select a predefined location
+                        across Mindanao.
+                    </p>
+
+                </div>
+
+                <span class="section-icon">📍</span>
+
+            </div>
+
+
+            <!-- LOCATION SEARCH -->
+
+            <div class="search-container">
+
+                <input
+                    type="text"
+                    id="mapSearch"
+                    placeholder="Search city, municipality, or location..."
+                    autocomplete="off"
+                >
+
+                <button id="searchButton" type="button">
+                    🔍 Search
+                </button>
+
+            </div>
+
+            <p id="locationStatus" class="status-text">
+                Select or search for a location.
+            </p>
+
+
+            <!-- PREDEFINED LOCATION -->
+
+            <div class="location-select">
+
+                <label for="location">
+                    Select a predefined location
+                </label>
+
+                <select id="location">
+
+                    <option value="6.1164,125.1716|General Santos City">
+                        General Santos City
+                    </option>
+
+                    <option value="6.5029,124.8467|Koronadal City">
+                        Koronadal City
+                    </option>
+
+                    <option value="7.0083,125.0894|Kidapawan City">
+                        Kidapawan City
+                    </option>
+
+                    <option value="7.1907,125.4553|Davao City">
+                        Davao City
+                    </option>
+
+                    <option value="6.9549,126.2166|Mati City">
+                        Mati City
+                    </option>
+
+                    <option value="8.9475,125.5406|Butuan City">
+                        Butuan City
+                    </option>
+
+                    <option value="8.1575,125.1278|Malaybalay City">
+                        Malaybalay City
+                    </option>
+
+                    <option value="8.4542,124.6319|Cagayan de Oro City">
+                        Cagayan de Oro City
+                    </option>
+
+                    <option value="6.9214,122.0790|Zamboanga City">
+                        Zamboanga City
+                    </option>
+
+                </select>
+
+            </div>
+
+
+            <!-- =====================================
+                 CROP-SPECIFIC LOCATION FILTER
+            ====================================== -->
+
+            <div class="crop-location-filter">
+
+                <div class="section-heading">
+
+                    <div>
+
+                        <span class="section-tag">
+                            CROP LOCATION FINDER
+                        </span>
+
+                        <h2>Find Crop Drying Areas</h2>
+
+                        <p>
+                            Filter recommended agricultural areas
+                            according to the selected crop.
+                        </p>
+
+                    </div>
+
+                    <span class="section-icon">🌱</span>
+
+                </div>
+
+
+                <label for="cropLocationFilter">
+                    Filter locations by agricultural product
+                </label>
+
+                <select
+                    id="cropLocationFilter"
+                    class="location-select"
+                >
+
+                    <option value="All">
+                        All Crop Locations
+                    </option>
+
+                    <option value="Coffee">
+                        Coffee Drying Areas
+                    </option>
+
+                    <option value="Corn">
+                        Corn Drying Areas
+                    </option>
+
+                    <option value="Rice">
+                        Rice Drying Areas
+                    </option>
+
+                    <option value="Cassava">
+                        Cassava Drying Areas
+                    </option>
+
+                    <option value="Cacao">
+                        Cacao Drying Areas
+                    </option>
+
+                    <option value="Coconut">
+                        Coconut Drying Areas
+                    </option>
+
+                    <option value="Abaca">
+                        Abaca Drying Areas
+                    </option>
+
+                </select>
+
+
+                <!-- MAP LEGEND -->
+
+                <div class="location-legend">
+
+                    <span>
+                        <i class="legend-dot verified"></i>
+                        Verified facility
+                    </span>
+
+                    <span>
+                        <i class="legend-dot recommended"></i>
+                        Recommended area
+                    </span>
+
+                </div>
+
+                <p
+                    id="cropLocationStatus"
+                    class="status-text"
+                >
+                    Select a crop to find relevant drying areas.
+                </p>
+
+            </div>
+
+
+            <!-- MAP HEADING -->
+
+            <div class="map-heading">
+
+                <div>
+
+                    <h3>Interactive Mindanao Location Map</h3>
+
+                    <p>
+                        Select a marker to view its location
+                        and analyze weather conditions.
+                    </p>
+
+                </div>
+
+                <span class="map-label">
+                    LIVE MAP
+                </span>
+
+            </div>
+
+
+            <!-- MAP -->
+
+            <div id="map"></div>
+
+            <p class="map-caption">
+                Map data © OpenStreetMap contributors.
+                Crop markers show approximate town or city locations.
+            </p>
+
+        </section>
+
+
+        <!-- =====================================
+             CROP DRYING LOCATION DIRECTORY
+        ====================================== -->
+
+        <section class="panel" id="drying-locations">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-tag">
+                        MINDANAO AGRICULTURE
+                    </span>
+
+                    <h2>Crop Drying Location Directory</h2>
+
+                    <p>
+                        Explore recommended agricultural areas
+                        for different crops.
+                    </p>
+
+                </div>
+
+                <span class="section-icon">🌾</span>
+
+            </div>
+
+
+            <div
+                id="dryingLocationList"
+                class="drying-location-grid"
+            >
+
+
+                <!-- COFFEE -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Coffee"
+                >
+
+                    <span class="crop-location-icon">☕</span>
+
+                    <h3>Coffee</h3>
+
+                    <p>
+                        Manolo Fortich and Valencia City,
+                        Bukidnon.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+                <!-- CORN -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Corn"
+                >
+
+                    <span class="crop-location-icon">🌽</span>
+
+                    <h3>Corn</h3>
+
+                    <p>
+                        Maramag and Kadingilan,
+                        Bukidnon.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+                <!-- RICE -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Rice"
+                >
+
+                    <span class="crop-location-icon">🌾</span>
+
+                    <h3>Rice</h3>
+
+                    <p>
+                        Sto. Tomas, Davao del Norte,
+                        and other rice-producing areas.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+                <!-- CASSAVA -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Cassava"
+                >
+
+                    <span class="crop-location-icon">🥔</span>
+
+                    <h3>Cassava</h3>
+
+                    <p>
+                        Malitbog and Kadingilan,
+                        Bukidnon.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+                <!-- CACAO -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Cacao"
+                >
+
+                    <span class="crop-location-icon">🍫</span>
+
+                    <h3>Cacao</h3>
+
+                    <p>
+                        Calinan, Davao City,
+                        and Kapalong, Davao del Norte.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+                <!-- COCONUT -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Coconut"
+                >
+
+                    <span class="crop-location-icon">🥥</span>
+
+                    <h3>Coconut</h3>
+
+                    <p>
+                        Manay, Davao Oriental,
+                        and Malungon, Sarangani.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+                <!-- ABACA -->
+
+                <article
+                    class="drying-location-card"
+                    data-crop="Abaca"
+                >
+
+                    <span class="crop-location-icon">🌿</span>
+
+                    <h3>Abaca</h3>
+
+                    <p>
+                        Mati City and Baganga,
+                        Davao Oriental.
+                    </p>
+
+                    <span class="location-type">
+                        Recommended area
+                    </span>
+
+                </article>
+
+
+            </div>
+
+
+            <p class="status-text">
+                These are suggested agricultural areas,
+                not confirmed public drying facilities.
+                Verify actual drying-site availability before visiting.
+            </p>
+
+        </section>
+
+
+
+        <!-- =====================================
+             CURRENT WEATHER
+        ====================================== -->
+
+        <section class="panel" id="weather-section">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-tag">
+                        CURRENT CONDITIONS
+                    </span>
+
+                    <h2>Weather Monitoring</h2>
+                    <p id="weatherLocation">
+                        General Santos City
+                    </p>
+
+                </div>
+
+
+                <button
+                    id="refreshWeather"
+                    class="secondary-button"
+                    type="button"
+                >
+                    ↻ Refresh Weather
+                </button>
+
+            </div>
+
+
+            <div class="weather-status-row">
+
+                <span class="status-indicator"></span>
+
+                <p
+                    id="weatherStatus"
+                    class="status-text"
+                >
+                    Loading weather data...
+                </p>
+
+            </div>
+
+
+            <!-- WEATHER CARDS -->
+
+            <div class="weather-grid">
+
+
+                <article class="weather-card">
+
+                    <span class="weather-icon">🌡️</span>
+
+                    <p>Temperature</p>
+
+                    <h3 id="temperature">-- °C</h3>
+
+                </article>
+
+
+                <article class="weather-card">
+
+                    <span class="weather-icon">💧</span>
+
+                    <p>Humidity</p>
+
+                    <h3 id="humidity">-- %</h3>
+
+                </article>
+
+
+                <article class="weather-card">
+
+                    <span class="weather-icon">🌧️</span>
+
+                    <p>Precipitation</p>
+
+                    <h3 id="rain">-- mm</h3>
+
+                </article>
+
+
+                <article class="weather-card">
+
+                    <span class="weather-icon">☀️</span>
+
+                    <p>Solar Radiation</p>
+
+                    <h3 id="solar">-- W/m²</h3>
+
+                </article>
+
+
+                <article class="weather-card">
+
+                    <span class="weather-icon">💨</span>
+
+                    <p>Wind Speed</p>
+
+                    <h3 id="wind">-- km/h</h3>
+
+                </article>
+
+
+                <article class="weather-card">
+
+                    <span class="weather-icon">🌤️</span>
+
+                    <p>Weather Condition</p>
+
+                    <h3 id="weatherCondition">--</h3>
+
+                </article>
+
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             24-HOUR WEATHER FORECAST
+        ====================================== -->
+
+        <section
+            class="panel forecast-panel"
+            id="forecast-section"
+        >
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-tag">
+                        WEATHER PREDICTION
+                    </span>
+
+                    <h2>24-Hour Weather Forecast</h2>
+
+                    <p id="forecastLocation">
+                        General Santos City
+                    </p>
+
+                </div>
+
+
+                <span
+                    class="forecast-badge"
+                    id="forecastStatus"
+                >
+                    Updating...
+                </span>
+
+            </div>
+
+
+            <div class="forecast-info">
+
+                <span>🕒</span>
+
+                <p>
+                    Weather information for the next 24 hours.
+                    Forecast data automatically refreshes every
+                    30 minutes.
+                </p>
+
+            </div>
+
+
+            <div
+                class="hourly-forecast"
+                id="forecastContainer"
+            >
+
+                <p>Loading hourly forecast...</p>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             SOLAR DRYING SUITABILITY
+        ====================================== -->
+
+        <section
+            class="panel suitability-panel"
+            id="analysis-section"
+        >
+
+            <div class="section-heading">
+
+                <div>
+
+                    <span class="section-tag">
+                        WEATHER ANALYSIS
+                    </span>
+
+                    <h2>Solar Drying Suitability Analysis</h2>
+
+                    <p>
+                        Evaluate weather conditions for the selected
+                        crop and location.
+                    </p>
+
+                </div>
+
+                <span class="section-icon">📊</span>
+
+            </div>
+
+
+            <div class="analysis-intro">
+
+                <p>
+                    The system evaluates temperature, humidity,
+                    precipitation, and wind speed to estimate
+                    the suitability of the selected area for
+                    agricultural drying.
+                </p>
+
+            </div>
+
+
+            <!-- CALCULATE BUTTON -->
+
+            <button
+                id="calculateButton"
+                type="button"
+            >
+                Calculate Suitability
+            </button>
+
+
+            <!-- RESULTS -->
+
+            <div class="suitability-result">
+
+
+                <!-- SCORE -->
+
+                <div class="score-container">
+
+                    <span class="result-label">
+                        OVERALL SUITABILITY SCORE
+                    </span>
+
+                    <h2 id="score">
+                        --/100
+                    </h2>
+
+                    <div class="progress-background">
+
+                        <div
+                            id="scoreProgress"
+                            class="progress-bar"
+                        ></div>
+
+                    </div>
+
+                    <h3 id="classification">
+                        Waiting for analysis
+                    </h3>
+
+                </div>
+
+
+                <!-- RECOMMENDATION -->
+
+                <div class="recommendation-container">
+
+
+                    <div class="result-section">
+
+                        <span>💡</span>
+
+                        <div>
+
+                            <h3>Recommendation</h3>
+
+                            <p id="recommendation">
+                                Select a location and calculate
+                                its suitability.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="result-section">
+
+                        <span>⚠️</span>
+
+                        <div>
+
+                            <h3>Analysis Limitations</h3>
+
+                            <p id="limitations">
+                                This is a preliminary weather-based
+                                estimate, not a validated
+                                crop-specific drying model.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+
+                </div>
+
+            </div>
+
+
+            <p
+                id="suitabilityStatus"
+                class="status-text"
+            ></p>
+
+        </section>
+
+
+        <!-- =====================================
+             SYSTEM INFORMATION
+        ====================================== -->
+
+        <section class="system-info">
+
+            <div class="system-info-icon">
+                🌱
+            </div>
+
+            <div>
+
+                <h3>About BILADTRACK</h3>
+
+                <p>
+                    BILADTRACK is a solar drying location and
+                    weather monitoring system designed to help
+                    agricultural users identify areas with
+                    favorable weather conditions for drying
+                    different agricultural products across
+                    Mindanao, Philippines.
+                </p>
+
+            </div>
+
+        </section>
+
+
+    </main>
+
+
+    <!-- =====================================
+         FOOTER
+    ====================================== -->
+
+    <footer class="footer">
+
+        <h3>BILADTRACK</h3>
+
+        <p>
+            Solar Drying Location and Weather Monitoring System
+        </p>
+
+        <p class="footer-credit">
+            Weather data powered by OpenWeatherMap.
+            Map data © OpenStreetMap contributors.
+        </p>
+
+        <p class="footer-credit">
+            Mindanao, Philippines
+        </p>
+
+    </footer>
+
+
+    <!-- =====================================
+         JAVASCRIPT
+    ====================================== -->
+
+    <!-- LEAFLET MAP JAVASCRIPT -->
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- BILADTRACK SCRIPT -->
+
+    <script src="script.js"></script>
+
+</body>
+
+</html>
