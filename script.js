@@ -1,48 +1,48 @@
 
-// ==========================================
-// BILADTRACK - SOLAR DRYING MONITOR
-// MIN​DANAO CROP LOCATION + WEATHER SYSTEM
-// OPENWEATHERMAP API INTEGRATION
-// ==========================================
+/* ==========================================
+BILADTRACK - SOLAR DRYING MONITOR
+OPENWEATHERMAP API INTEGRATION
+========================================== */
 
 
-// ==========================================
-// 1. API CONFIGURATION
-// ==========================================
+/* ==========================================
+1. API CONFIGURATION
+========================================== */
 
-// IMPORTANT: Replace with your NEW OpenWeatherMap API key.
-const API_KEY = "e71bdfa0be4574f38214b67f749f6527";
+const apiKeyInput = document.getElementById("apiKey");
+const saveApiKeyButton = document.getElementById("saveApiKey");
+const toggleApiKeyButton = document.getElementById("toggleApiKey");
+const apiStatus = document.getElementById("apiStatus");
 
-const CURRENT_WEATHER_URL =
-    "https://api.openweathermap.org/data/2.5/weather";
+let API_KEY = localStorage.getItem("biladtrack_api_key") || "";
 
-const FORECAST_URL =
-    "https://api.openweathermap.org/data/2.5/forecast";
+const WEATHER_URL = "https://api.openweathermap.org/data/2.5/weather";
+const FORECAST_URL = "https://api.openweathermap.org/data/2.5/forecast";
 
-const GEOCODING_URL =
-    "https://api.openweathermap.org/geo/1.0/direct";
+let currentLatitude = 6.1164;
+let currentLongitude = 125.1716;
+let currentLocationName = "General Santos City";
+
+let currentWeatherData = null;
+let forecastWeatherData = null;
+
+let map;
+let locationMarkers = [];
+let isWeatherLoading = false;
 
 
-// ==========================================
-// 2. HTML ELEMENTS
-// ==========================================
+/* ==========================================
+2. HTML ELEMENTS
+========================================== */
 
 const locationDropdown = document.getElementById("location");
-const cropDropdown = document.getElementById("crop");
-const cropDisplay = document.getElementById("cropDisplay");
-
 const mapSearch = document.getElementById("mapSearch");
 const searchButton = document.getElementById("searchButton");
 const locationStatus = document.getElementById("locationStatus");
 
-const cropLocationFilter =
-    document.getElementById("cropLocationFilter");
-
-const cropLocationStatus =
-    document.getElementById("cropLocationStatus");
-
-const dryingLocationList =
-    document.getElementById("dryingLocationList");
+const cropDropdown = document.getElementById("crop");
+const cropDisplay = document.getElementById("cropDisplay");
+const cropLocationFilter = document.getElementById("cropLocationFilter");
 
 const weatherStatus = document.getElementById("weatherStatus");
 const weatherLocation = document.getElementById("weatherLocation");
@@ -54,449 +54,416 @@ const solar = document.getElementById("solar");
 const wind = document.getElementById("wind");
 const weatherCondition = document.getElementById("weatherCondition");
 
-const forecastContainer =
-    document.getElementById("forecastContainer");
+const forecastStatus = document.getElementById("forecastStatus");
+const forecastContainer = document.getElementById("forecastContainer");
 
-const forecastStatus =
-    document.getElementById("forecastStatus");
-
-const forecastLocation =
-    document.getElementById("forecastLocation");
-
-const refreshWeatherButton =
-    document.getElementById("refreshWeather");
-
-const calculateButton =
-    document.getElementById("calculateButton");
+const calculateButton = document.getElementById("calculateButton");
+const scoreDisplay = document.getElementById("score");
+const scoreProgress = document.getElementById("scoreProgress");
+const classification = document.getElementById("classification");
+const recommendation = document.getElementById("recommendation");
+const limitations = document.getElementById("limitations");
+const suitabilityStatus = document.getElementById("suitabilityStatus");
 
 
-// ==========================================
-// 3. CURRENT LOCATION VARIABLES
-// ==========================================
+/* ==========================================
+3. OPENWEATHERMAP API KEY
+========================================== */
 
-let currentLat = 6.1164;
-let currentLng = 125.1716;
+// Load previously saved API key.
 
-let currentLocationName = "General Santos City";
-
-let currentWeatherData = null;
-
-let weatherRequestNumber = 0;
-let forecastRequestNumber = 0;
+if (API_KEY) {
+    apiKeyInput.value = API_KEY;
+    apiStatus.textContent = "Saved API key found. Ready to connect.";
+}
 
 
-// ==========================================
-// 4. CROP PROFILES
-// ==========================================
+// Save and validate API key.
 
-const cropProfiles = {
+saveApiKeyButton.addEventListener("click", async function () {
 
-    Rice: {
-        idealTemp: 32,
-        idealHumidity: 45
-    },
+    const enteredKey = apiKeyInput.value.trim();
 
-    Corn: {
-        idealTemp: 35,
-        idealHumidity: 40
-    },
-
-    Coconut: {
-        idealTemp: 32,
-        idealHumidity: 50
-    },
-
-    Coffee: {
-        idealTemp: 30,
-        idealHumidity: 45
-    },
-
-    Cacao: {
-        idealTemp: 32,
-        idealHumidity: 50
-    },
-
-    Cassava: {
-        idealTemp: 35,
-        idealHumidity: 45
-    },
-
-    Abaca: {
-        idealTemp: 32,
-        idealHumidity: 50
-    },
-
-    Other: {
-        idealTemp: 32,
-        idealHumidity: 45
+    if (!enteredKey) {
+        apiStatus.textContent = "Please enter your API key.";
+        return;
     }
 
-};
+    if (enteredKey.length < 20) {
+        apiStatus.textContent = "Please check your API key.";
+        return;
+    }
+
+    API_KEY = enteredKey;
+
+    saveApiKeyButton.disabled = true;
+    saveApiKeyButton.textContent = "Checking...";
+
+    apiStatus.textContent = "Validating API key...";
+
+    try {
+
+        const url =
+            `${WEATHER_URL}?lat=${currentLatitude}` +
+            `&lon=${currentLongitude}` +
+            `&appid=${encodeURIComponent(API_KEY)}&units=metric`;
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.message || "Unable to validate API key."
+            );
+        }
+
+        // Save only after successful validation.
+        localStorage.setItem("biladtrack_api_key", API_KEY);
+
+        apiStatus.textContent = "API key successfully connected!";
+        apiStatus.style.color = "#23845B";
+
+        await loadWeatherData();
+
+    } catch (error) {
+
+        API_KEY = "";
+
+        localStorage.removeItem("biladtrack_api_key");
+
+        apiStatus.textContent =
+            "API connection failed: " + error.message;
+
+        apiStatus.style.color = "#d94b4b";
+
+        weatherStatus.textContent = "API connection unavailable.";
+        setWeatherIndicator("offline");
+
+    } finally {
+
+        saveApiKeyButton.disabled = false;
+        saveApiKeyButton.textContent = "Save API Key";
+
+    }
+
+});
 
 
-// ==========================================
-// 5. MIN​DANAO CROP DRYING LOCATIONS
-// ==========================================
+// Show and hide API key.
 
-// These coordinates represent approximate town/city areas.
-// They are NOT coordinates of confirmed drying facilities.
-// All entries are recommended areas pending site verification.
+toggleApiKeyButton.addEventListener("click", function () {
+
+    if (apiKeyInput.type === "password") {
+
+        apiKeyInput.type = "text";
+        toggleApiKeyButton.textContent = "Hide";
+
+    } else {
+
+        apiKeyInput.type = "password";
+        toggleApiKeyButton.textContent = "Show";
+
+    }
+
+});
+
+
+/* ==========================================
+4. LOCATION DATA
+========================================== */
 
 const cropLocations = [
 
-    // COFFEE
-
     {
         name: "Manolo Fortich",
-        province: "Bukidnon",
         crop: "Coffee",
-        lat: 8.358,
-        lng: 124.864,
-        type: "Recommended area"
+        latitude: 8.3700,
+        longitude: 124.8700,
+        type: "recommended"
     },
 
     {
         name: "Valencia City",
-        province: "Bukidnon",
         crop: "Coffee",
-        lat: 7.906,
-        lng: 125.095,
-        type: "Recommended area"
+        latitude: 7.9064,
+        longitude: 125.0942,
+        type: "recommended"
     },
-
-    {
-        name: "Davao City - Calinan",
-        province: "Davao del Sur",
-        crop: "Coffee",
-        lat: 7.190,
-        lng: 125.405,
-        type: "Recommended area"
-    },
-
-
-    // CORN
 
     {
         name: "Maramag",
-        province: "Bukidnon",
         crop: "Corn",
-        lat: 7.833,
-        lng: 125.003,
-        type: "Recommended area"
+        latitude: 7.8333,
+        longitude: 125.0000,
+        type: "recommended"
     },
 
     {
         name: "Kadingilan",
-        province: "Bukidnon",
         crop: "Corn",
-        lat: 7.604,
-        lng: 124.908,
-        type: "Recommended area"
+        latitude: 7.6010,
+        longitude: 124.9080,
+        type: "recommended"
     },
-
-    {
-        name: "Kidapawan City",
-        province: "Cotabato",
-        crop: "Corn",
-        lat: 7.008,
-        lng: 125.089,
-        type: "Recommended area"
-    },
-
-
-    // RICE
 
     {
         name: "Sto. Tomas",
-        province: "Davao del Norte",
         crop: "Rice",
-        lat: 7.533,
-        lng: 125.623,
-        type: "Recommended area"
+        latitude: 7.5333,
+        longitude: 125.6167,
+        type: "recommended"
     },
-
-    {
-        name: "Koronadal City",
-        province: "South Cotabato",
-        crop: "Rice",
-        lat: 6.503,
-        lng: 124.847,
-        type: "Recommended area"
-    },
-
-    {
-        name: "General Santos City",
-        province: "South Cotabato",
-        crop: "Rice",
-        lat: 6.116,
-        lng: 125.172,
-        type: "Recommended area"
-    },
-
-
-    // CASSAVA
 
     {
         name: "Malitbog",
-        province: "Bukidnon",
         crop: "Cassava",
-        lat: 8.533,
-        lng: 124.881,
-        type: "Recommended area"
-    },
-
-    {
-        name: "Kadingilan",
-        province: "Bukidnon",
-        crop: "Cassava",
-        lat: 7.604,
-        lng: 124.908,
-        type: "Recommended area"
-    },
-
-    {
-        name: "Matalam",
-        province: "Cotabato",
-        crop: "Cassava",
-        lat: 7.087,
-        lng: 124.900,
-        type: "Recommended area"
-    },
-
-
-    // CACAO
-
-    {
-        name: "Kapalong",
-        province: "Davao del Norte",
-        crop: "Cacao",
-        lat: 7.772,
-        lng: 125.558,
-        type: "Recommended area"
+        latitude: 8.5333,
+        longitude: 124.8833,
+        type: "recommended"
     },
 
     {
         name: "Calinan",
-        province: "Davao City",
         crop: "Cacao",
-        lat: 7.190,
-        lng: 125.405,
-        type: "Recommended area"
+        latitude: 7.1900,
+        longitude: 125.4000,
+        type: "recommended"
     },
 
     {
-        name: "Malungon",
-        province: "Sarangani",
+        name: "Kapalong",
         crop: "Cacao",
-        lat: 6.279,
-        lng: 125.282,
-        type: "Recommended area"
+        latitude: 7.7700,
+        longitude: 125.5600,
+        type: "recommended"
     },
-
-
-    // COCONUT
 
     {
         name: "Manay",
-        province: "Davao Oriental",
         crop: "Coconut",
-        lat: 6.990,
-        lng: 126.540,
-        type: "Recommended area"
-    },
-
-    {
-        name: "Mati City",
-        province: "Davao Oriental",
-        crop: "Coconut",
-        lat: 6.955,
-        lng: 126.217,
-        type: "Recommended area"
+        latitude: 7.2150,
+        longitude: 126.5400,
+        type: "recommended"
     },
 
     {
         name: "Malungon",
-        province: "Sarangani",
         crop: "Coconut",
-        lat: 6.279,
-        lng: 125.282,
-        type: "Recommended area"
+        latitude: 6.2800,
+        longitude: 125.2800,
+        type: "recommended"
     },
-
-
-    // ABACA
 
     {
         name: "Mati City",
-        province: "Davao Oriental",
         crop: "Abaca",
-        lat: 6.955,
-        lng: 126.217,
-        type: "Recommended area"
+        latitude: 6.9549,
+        longitude: 126.2166,
+        type: "recommended"
     },
 
     {
         name: "Baganga",
-        province: "Davao Oriental",
         crop: "Abaca",
-        lat: 7.574,
-        lng: 126.560,
-        type: "Recommended area"
+        latitude: 7.5700,
+        longitude: 126.5600,
+        type: "recommended"
     }
 
 ];
 
 
-// ==========================================
-// 6. INITIALIZE LEAFLET MAP
-// ==========================================
+/* ==========================================
+5. INITIALIZE LEAFLET MAP
+========================================== */
 
-const map = L.map("map", {
-    zoomControl: true,
-    scrollWheelZoom: true
-}).setView([currentLat, currentLng], 8);
+function initializeMap() {
 
-L.tileLayer(
-    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19
-    }
-).addTo(map);
+    map = L.map("map").setView(
+        [currentLatitude, currentLongitude],
+        8
+    );
 
-L.control.scale().addTo(map);
+    L.tileLayer(
+        "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap contributors"
+        }
+    ).addTo(map);
 
+    L.control.scale().addTo(map);
 
-// ==========================================
-// 7. MAP MARKER LAYERS
-// ==========================================
+    addCropMarkers();
 
-// Main selected location marker.
+    // Initial location marker.
+    addSelectedLocationMarker();
 
-let locationMarker = L.marker([
-    currentLat,
-    currentLng
-]).addTo(map);
+    setTimeout(function () {
+        map.invalidateSize();
+    }, 300);
 
-locationMarker.bindPopup(currentLocationName);
-
-
-// Separate layer for crop-specific markers.
-
-const cropMarkerLayer = L.layerGroup().addTo(map);
+}
 
 
-// ==========================================
-// 8. SELECT LOCATION
-// ==========================================
+/* ==========================================
+6. CUSTOM MAP MARKERS
+========================================== */
 
-function selectLocation(lat, lng, name) {
+function createMarkerIcon(type) {
 
-    currentLat = Number(lat);
-    currentLng = Number(lng);
+    return L.divIcon({
 
+        className: "",
+
+        html: `
+            <div class="crop-marker ${type}"></div>
+        `,
+
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+
+    });
+
+}
+
+
+// Add crop markers to the map.
+
+function addCropMarkers() {
+
+    cropLocations.forEach(function (location) {
+
+        const marker = L.marker(
+            [location.latitude, location.longitude],
+            {
+                icon: createMarkerIcon(location.type)
+            }
+        ).addTo(map);
+
+        marker.cropType = location.crop;
+
+        marker.bindPopup(`
+            <div>
+                <strong>${location.name}</strong>
+                <p>Crop: ${location.crop}</p>
+                <p>Suggested agricultural area</p>
+
+                <button
+                    class="analyze-marker-button"
+                    onclick="selectLocation(
+                        ${location.latitude},
+                        ${location.longitude},
+                        '${location.name.replace(/'/g, "\\'")}'
+                    )"
+                >
+                    Analyze Location
+                </button>
+            </div>
+        `);
+
+        locationMarkers.push(marker);
+
+    });
+
+}
+
+
+// Add the currently selected location.
+
+function addSelectedLocationMarker() {
+
+    const marker = L.marker(
+        [currentLatitude, currentLongitude]
+    ).addTo(map);
+
+    marker.bindPopup(
+        `<strong>${currentLocationName}</strong><br>Selected location`
+    );
+
+    locationMarkers.push(marker);
+
+}
+
+
+// Remove previous selected markers and redraw crop markers.
+
+function redrawMapMarkers() {
+
+    locationMarkers.forEach(function (marker) {
+        map.removeLayer(marker);
+    });
+
+    locationMarkers = [];
+
+    addCropMarkers();
+
+    addSelectedLocationMarker();
+
+}
+
+
+/* ==========================================
+7. SELECT LOCATION
+========================================== */
+
+async function selectLocation(latitude, longitude, name) {
+
+    currentLatitude = Number(latitude);
+    currentLongitude = Number(longitude);
     currentLocationName = name;
 
+    locationStatus.textContent =
+        "Selected location: " + name;
+
     map.flyTo(
-        [currentLat, currentLng],
-        14,
+        [currentLatitude, currentLongitude],
+        13,
         {
             animate: true,
-            duration: 1.5
+            duration: 1.2
         }
     );
 
-    locationMarker.setLatLng([
-        currentLat,
-        currentLng
-    ]);
+    weatherLocation.textContent = name;
+    document.getElementById("forecastLocation").textContent = name;
 
-    locationMarker
-        .bindPopup(`<strong>${escapeHTML(name)}</strong>`)
-        .openPopup();
+    redrawMapMarkers();
 
-    if (weatherLocation) {
-        weatherLocation.textContent = name;
-    }
+    const selectedMarker = locationMarkers[
+        locationMarkers.length - 1
+    ];
 
-    if (forecastLocation) {
-        forecastLocation.textContent = name;
-    }
+    selectedMarker.openPopup();
 
-    if (locationStatus) {
-        locationStatus.textContent =
-            "Selected location: " + name;
-    }
-
-    getWeather();
-    getForecast();
-
-    resetSuitability();
+    await loadWeatherData();
 
 }
 
 
-// ==========================================
-// 9. SAFE HTML TEXT
-// ==========================================
+/* ==========================================
+8. PREDEFINED LOCATION DROPDOWN
+========================================== */
 
-function escapeHTML(value) {
+locationDropdown.addEventListener("change", function () {
 
-    return String(value).replace(/[&<>"']/g, character => {
+    const selectedValue = this.value.split("|");
 
-        const characters = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        };
+    const coordinates = selectedValue[0].split(",");
 
-        return characters[character];
+    const latitude = parseFloat(coordinates[0]);
+    const longitude = parseFloat(coordinates[1]);
 
-    });
+    const name = selectedValue[1];
 
-}
+    selectLocation(latitude, longitude, name);
+
+});
 
 
-// ==========================================
-// 10. LOCATION DROPDOWN
-// ==========================================
-
-if (locationDropdown) {
-
-    locationDropdown.addEventListener("change", function () {
-
-        const selectedValue = this.value.split("|");
-
-        const coordinates =
-            selectedValue[0].split(",");
-
-        const lat = Number(coordinates[0]);
-        const lng = Number(coordinates[1]);
-
-        const name =
-            selectedValue[1] || "Selected Location";
-
-        if (!Number.isFinite(lat) ||
-            !Number.isFinite(lng)) {
-
-            locationStatus.textContent =
-                "Invalid location coordinates.";
-
-            return;
-        }
-
-        selectLocation(lat, lng, name);
-
-    });
-
-}
-
-
-// ==========================================
-// 11. SEARCH LOCATION
-// ==========================================
+/* ==========================================
+9. LOCATION SEARCH
+========================================== */
 
 async function searchLocation() {
 
@@ -505,73 +472,66 @@ async function searchLocation() {
     if (!query) {
 
         locationStatus.textContent =
-            "Please enter a location.";
+            "Please enter a location to search.";
 
         return;
+
     }
 
-    if (!API_KEY ||
-        API_KEY === "YOUR_NEW_OPENWEATHERMAP_API_KEY") {
+    locationStatus.textContent = "Searching location...";
 
-        locationStatus.textContent =
-            "Please add your OpenWeatherMap API key.";
-
-        return;
-    }
+    searchButton.disabled = true;
 
     try {
 
-        locationStatus.textContent =
-            "Searching for location...";
+        const searchURL =
+            "https://nominatim.openstreetmap.org/search?" +
+            new URLSearchParams({
+                q: query + ", Mindanao, Philippines",
+                format: "json",
+                limit: "1",
+                countrycodes: "ph"
+            });
 
-        searchButton.disabled = true;
-
-        const url =
-            `${GEOCODING_URL}?q=${encodeURIComponent(query)}&limit=5&appid=${API_KEY}`;
-
-        const response = await fetch(url);
+        const response = await fetch(searchURL);
 
         if (!response.ok) {
-            throw new Error("Location search failed.");
+            throw new Error("Location search unavailable.");
         }
 
         const results = await response.json();
 
-        if (!results || results.length === 0) {
+        if (!results.length) {
 
             locationStatus.textContent =
                 "Location not found. Try another search.";
 
             return;
+
         }
 
-        // Prefer a Philippine result.
+        const result = results[0];
 
-        const place =
-            results.find(item => item.country === "PH") ||
-            results[0];
+        const latitude = parseFloat(result.lat);
+        const longitude = parseFloat(result.lon);
 
-        const name = [
-            place.name,
-            place.state,
-            place.country
-        ].filter(Boolean).join(", ");
+        const name =
+            result.name ||
+            result.display_name.split(",")[0];
 
-        selectLocation(
-            place.lat,
-            place.lon,
+        await selectLocation(
+            latitude,
+            longitude,
             name
         );
 
         locationStatus.textContent =
-            "Location found: " + name;
+            "Location found: " + result.display_name;
 
     } catch (error) {
 
-        console.error("Location Search Error:", error);
-
         locationStatus.textContent =
-            "Unable to search location. Please try again.";
+            "Search error: " + error.message;
 
     } finally {
 
@@ -581,636 +541,421 @@ async function searchLocation() {
 
 }
 
+searchButton.addEventListener("click", searchLocation);
 
-if (searchButton) {
+mapSearch.addEventListener("keydown", function (event) {
 
-    searchButton.addEventListener(
-        "click",
-        searchLocation
+    if (event.key === "Enter") {
+        searchLocation();
+    }
+
+});
+
+
+/* ==========================================
+10. CROP LOCATION FILTER
+========================================== */
+
+cropLocationFilter.addEventListener("change", function () {
+
+    const selectedCrop = this.value;
+
+    const cards = document.querySelectorAll(
+        ".drying-location-card"
     );
 
-}
+    let visibleCount = 0;
 
+    // Filter directory cards.
 
-if (mapSearch) {
+    cards.forEach(function (card) {
 
-    mapSearch.addEventListener("keydown", function (event) {
+        const crop = card.dataset.crop;
 
-        if (event.key === "Enter") {
-            searchLocation();
-        }
-
-    });
-
-}
-
-
-// ==========================================
-// 12. CROP MARKER ICON
-// ==========================================
-
-function getCropColor(crop) {
-
-    const colors = {
-        Coffee: "#795548",
-        Corn: "#E6A817",
-        Rice: "#55A66B",
-        Cassava: "#B17A43",
-        Cacao: "#8B5A3C",
-        Coconut: "#269B9B",
-        Abaca: "#8A9B38"
-    };
-
-    return colors[crop] || "#23845B";
-
-}
-
-
-// ==========================================
-// 13. DISPLAY CROP MARKERS
-// ==========================================
-
-function displayCropLocations(selectedCrop = "All") {
-
-    cropMarkerLayer.clearLayers();
-
-    const filteredLocations =
-        selectedCrop === "All"
-            ? cropLocations
-            : cropLocations.filter(
-                location => location.crop === selectedCrop
-            );
-
-    filteredLocations.forEach(location => {
-
-        const color = getCropColor(location.crop);
-
-        const marker = L.circleMarker(
-            [location.lat, location.lng],
-            {
-                radius: 10,
-                color: "#FFFFFF",
-                weight: 3,
-                fillColor: color,
-                fillOpacity: 0.95
-            }
-        );
-
-        const popupContent = `
-            <div class="crop-marker-popup">
-
-                <strong>${escapeHTML(location.name)}</strong>
-
-                <p>${escapeHTML(location.province)}, Mindanao</p>
-
-                <p>Crop: ${escapeHTML(location.crop)}</p>
-
-                <p>
-                    <strong>Recommended area</strong>
-                </p>
-
-                <button
-                    type="button"
-                    class="analyze-marker-button"
-                    data-lat="${location.lat}"
-                    data-lng="${location.lng}"
-                    data-name="${escapeHTML(location.name + ", " + location.province)}"
-                >
-                    Analyze Weather
-                </button>
-
-            </div>
-        `;
-
-        marker.bindPopup(popupContent);
-
-        marker.on("popupopen", function (event) {
-
-            const button =
-                event.popup.getElement().querySelector(
-                    ".analyze-marker-button"
-                );
-
-            if (button) {
-
-                button.addEventListener("click", function () {
-
-                    const lat = Number(this.dataset.lat);
-                    const lng = Number(this.dataset.lng);
-                    const name = this.dataset.name;
-
-                    selectLocation(lat, lng, name);
-
-                });
-
-            }
-
-        });
-
-        marker.addTo(cropMarkerLayer);
-
-    });
-
-    // Update location filter status.
-
-    if (cropLocationStatus) {
-
-        if (filteredLocations.length === 0) {
-
-            cropLocationStatus.textContent =
-                "No locations are currently listed for this crop.";
-
-        } else {
-
-            cropLocationStatus.textContent =
-                `${filteredLocations.length} recommended location(s) displayed on the map.`;
-
-        }
-
-    }
-
-    // Fit the map to the filtered markers.
-
-    if (filteredLocations.length > 0) {
-
-        const bounds = L.latLngBounds(
-            filteredLocations.map(location => [
-                location.lat,
-                location.lng
-            ])
-        );
-
-        map.fitBounds(bounds, {
-            padding: [40, 40],
-            maxZoom: 9
-        });
-
-    }
-
-}
-
-
-// ==========================================
-// 14. FILTER LOCATION DIRECTORY
-// ==========================================
-
-function filterLocationDirectory(selectedCrop = "All") {
-
-    if (!dryingLocationList) return;
-
-    const cards =
-        dryingLocationList.querySelectorAll(
-            ".drying-location-card"
-        );
-
-    cards.forEach(card => {
-
-        const cardCrop = card.dataset.crop;
-
-        const shouldShow =
+        const visible =
             selectedCrop === "All" ||
-            cardCrop === selectedCrop;
+            crop === selectedCrop;
 
-        card.style.display =
-            shouldShow ? "" : "none";
+        card.style.display = visible ? "block" : "none";
 
-    });
-
-}
-
-
-// ==========================================
-// 15. APPLY CROP LOCATION FILTER
-// ==========================================
-
-function applyCropLocationFilter(selectedCrop) {
-
-    displayCropLocations(selectedCrop);
-
-    filterLocationDirectory(selectedCrop);
-
-}
-
-
-// ==========================================
-// 16. UPDATE CROP
-// ==========================================
-
-function updateCrop() {
-
-    if (!cropDropdown) return;
-
-    const selectedCrop = cropDropdown.value;
-
-    if (cropDisplay) {
-        cropDisplay.textContent = selectedCrop;
-    }
-
-    // Synchronize the crop location filter.
-
-    if (cropLocationFilter) {
-        cropLocationFilter.value = selectedCrop;
-    }
-
-    applyCropLocationFilter(selectedCrop);
-
-    resetSuitability();
-
-}
-
-
-// ==========================================
-// 17. CROP FILTER EVENT
-// ==========================================
-
-if (cropLocationFilter) {
-
-    cropLocationFilter.addEventListener("change", function () {
-
-        const selectedCrop = this.value;
-
-        applyCropLocationFilter(selectedCrop);
+        if (visible) {
+            visibleCount++;
+        }
 
     });
 
+    // Filter crop markers on the map.
+
+    locationMarkers.forEach(function (marker) {
+
+        if (!marker.cropType) {
+            return;
+        }
+
+        const visible =
+            selectedCrop === "All" ||
+            marker.cropType === selectedCrop;
+
+        if (visible) {
+            marker.addTo(map);
+        } else {
+            map.removeLayer(marker);
+        }
+
+    });
+
+    if (selectedCrop === "All") {
+
+        document.getElementById("cropLocationStatus").textContent =
+            "Showing all recommended crop locations.";
+
+    } else {
+
+        document.getElementById("cropLocationStatus").textContent =
+            "Showing " + visibleCount +
+            " directory entries for " + selectedCrop + ".";
+
+    }
+
+});
+
+
+/* ==========================================
+11. CROP SELECTION
+========================================== */
+
+cropDropdown.addEventListener("change", function () {
+
+    cropDisplay.textContent = this.value;
+
+    // Reset previous analysis.
+
+    scoreDisplay.textContent = "--/100";
+    scoreProgress.style.width = "0%";
+
+    classification.textContent = "Waiting for analysis";
+
+    recommendation.textContent =
+        "Calculate suitability for " + this.value + ".";
+
+    suitabilityStatus.textContent = "";
+
+});
+
+
+/* ==========================================
+12. WEATHER STATUS INDICATOR
+========================================== */
+
+function setWeatherIndicator(status) {
+
+    const indicator = document.querySelector(
+        ".status-indicator"
+    );
+
+    indicator.classList.remove(
+        "online",
+        "offline"
+    );
+
+    if (status === "online") {
+
+        indicator.classList.add("online");
+
+    } else if (status === "offline") {
+
+        indicator.classList.add("offline");
+
+    }
+
 }
 
 
-// ==========================================
-// 18. WEATHER CONDITION DESCRIPTION
-// ==========================================
+/* ==========================================
+13. LOAD WEATHER DATA
+========================================== */
 
-function getWeatherDescription(weatherCode) {
+async function loadWeatherData() {
 
-    const descriptions = {
+    if (!API_KEY) {
 
-        200: "Thunderstorm with light rain",
-        201: "Thunderstorm with rain",
-        202: "Thunderstorm with heavy rain",
-        210: "Light thunderstorm",
-        211: "Thunderstorm",
-        212: "Heavy thunderstorm",
-        221: "Ragged thunderstorm",
-        230: "Thunderstorm with light drizzle",
-        231: "Thunderstorm with drizzle",
-        232: "Thunderstorm with heavy drizzle",
+        weatherStatus.textContent =
+            "Please enter and save your OpenWeatherMap API key.";
 
-        300: "Light drizzle",
-        301: "Drizzle",
-        302: "Heavy drizzle",
-        310: "Light drizzle rain",
-        311: "Drizzle rain",
-        312: "Heavy drizzle rain",
-        313: "Shower rain",
-        314: "Heavy shower rain",
-        321: "Shower drizzle",
+        forecastStatus.textContent = "No API key";
 
-        500: "Light rain",
-        501: "Moderate rain",
-        502: "Heavy rain",
-        503: "Very heavy rain",
-        504: "Extreme rain",
-        511: "Freezing rain",
-        520: "Light rain showers",
-        521: "Rain showers",
-        522: "Heavy rain showers",
-        531: "Ragged rain showers",
+        setWeatherIndicator("offline");
 
-        600: "Light snow",
-        601: "Snow",
-        602: "Heavy snow",
+        return;
 
-        701: "Mist",
-        711: "Smoke",
-        721: "Haze",
-        731: "Dust",
-        741: "Fog",
-        751: "Sand",
-        761: "Dust",
-        762: "Volcanic ash",
-        771: "Squalls",
-        781: "Tornado",
+    }
 
-        800: "Clear sky",
-        801: "Few clouds",
-        802: "Scattered clouds",
-        803: "Broken clouds",
-        804: "Overcast clouds"
+    if (isWeatherLoading) {
+        return;
+    }
 
-    };
+    isWeatherLoading = true;
 
-    return descriptions[weatherCode] ||
-        "Unknown weather condition";
+    weatherStatus.textContent = "Updating weather information...";
+
+    forecastStatus.textContent = "Updating...";
+
+    setWeatherIndicator("offline");
+
+    try {
+
+        await Promise.all([
+            getWeather(),
+            getForecast()
+        ]);
+
+        weatherStatus.textContent =
+            "Weather information successfully updated.";
+
+        setWeatherIndicator("online");
+
+    } catch (error) {
+
+        weatherStatus.textContent =
+            "Weather update failed: " + error.message;
+
+        forecastStatus.textContent = "Unavailable";
+
+        setWeatherIndicator("offline");
+
+    } finally {
+
+        isWeatherLoading = false;
+
+    }
 
 }
 
 
-// ==========================================
-// 19. GET CURRENT WEATHER
-// ==========================================
+/* ==========================================
+14. CURRENT WEATHER API
+========================================== */
 
 async function getWeather() {
 
-    const requestNumber = ++weatherRequestNumber;
+    const url =
+        `${WEATHER_URL}?lat=${currentLatitude}` +
+        `&lon=${currentLongitude}` +
+        `&appid=${encodeURIComponent(API_KEY)}` +
+        `&units=metric`;
 
-    if (!API_KEY ||
-        API_KEY === "YOUR_NEW_OPENWEATHERMAP_API_KEY") {
+    const response = await fetch(url);
 
-        weatherStatus.textContent =
-            "Please configure your OpenWeatherMap API key.";
+    const data = await response.json();
 
-        return;
-    }
+    if (!response.ok) {
 
-    try {
-
-        weatherStatus.textContent =
-            "Loading weather...";
-
-        const url =
-            `${CURRENT_WEATHER_URL}?lat=${currentLat}&lon=${currentLng}&appid=${API_KEY}&units=metric`;
-
-        const response = await fetch(url);
-
-        if (!response.ok) {
-
-            if (response.status === 401) {
-                throw new Error(
-                    "Invalid API key or API key not activated."
-                );
-            }
-
-            if (response.status === 404) {
-                throw new Error("Weather location not found.");
-            }
-
-            throw new Error(
-                `Weather API error: ${response.status}`
-            );
-
-        }
-
-        const data = await response.json();
-
-        if (requestNumber !== weatherRequestNumber) return;
-
-        currentWeatherData = data;
-
-        // TEMPERATURE
-
-        temperature.textContent =
-            data.main.temp.toFixed(1) + " °C";
-
-        // HUMIDITY
-
-        humidity.textContent =
-            data.main.humidity + "%";
-
-        // PRECIPITATION
-
-        const rainAmount =
-            data.rain?.["1h"] ?? 0;
-
-        rain.textContent =
-            rainAmount.toFixed(1) + " mm";
-
-        // WIND SPEED
-
-        const windSpeed =
-            data.wind.speed * 3.6;
-
-        wind.textContent =
-            windSpeed.toFixed(1) + " km/h";
-
-        // WEATHER CONDITION
-
-        const condition =
-            data.weather?.[0]?.description || "Unknown";
-
-        weatherCondition.textContent =
-            condition.charAt(0).toUpperCase() +
-            condition.slice(1);
-
-        // SOLAR RADIATION
-
-        // The standard OpenWeatherMap current weather
-        // endpoint does not provide solar radiation.
-
-        solar.textContent = "Unavailable";
-
-        // LOCATION
-
-        if (weatherLocation) {
-            weatherLocation.textContent =
-                currentLocationName;
-        }
-
-        weatherStatus.textContent =
-            "Weather updated successfully";
-
-        resetSuitability();
-
-    } catch (error) {
-
-        if (requestNumber !== weatherRequestNumber) return;
-
-        console.error("Weather Error:", error);
-
-        weatherStatus.textContent =
-            error.message ||
-            "Unable to retrieve weather data.";
+        throw new Error(
+            data.message || "Unable to retrieve current weather."
+        );
 
     }
+
+    currentWeatherData = data;
+
+    displayWeather(data);
 
 }
 
 
-// ==========================================
-// 20. GET 24-HOUR WEATHER FORECAST
-// ==========================================
+// Display current weather information.
+
+function displayWeather(data) {
+
+    temperature.textContent =
+        data.main.temp.toFixed(1) + " °C";
+
+    humidity.textContent =
+        data.main.humidity + " %";
+
+    const precipitation =
+        data.rain && data.rain["1h"] !== undefined
+            ? data.rain["1h"]
+            : 0;
+
+    rain.textContent =
+        precipitation.toFixed(1) + " mm";
+
+    wind.textContent =
+        (data.wind.speed * 3.6).toFixed(1) + " km/h";
+
+    weatherCondition.textContent =
+        data.weather[0].description;
+
+    // OpenWeatherMap standard current weather
+    // does not provide solar radiation.
+
+    solar.textContent = "N/A";
+
+}
+
+
+/* ==========================================
+15. WEATHER REFRESH BUTTON
+========================================== */
+
+document.getElementById("refreshWeather")
+    .addEventListener("click", async function () {
+
+        if (!API_KEY) {
+
+            weatherStatus.textContent =
+                "Please configure your API key first.";
+
+            return;
+
+        }
+
+        await loadWeatherData();
+
+    });
+
+
+/* ==========================================
+16. WEATHER ICON
+========================================== */
+
+function getWeatherIcon(condition) {
+
+    const icons = {
+
+        Clear: "☀️",
+        Clouds: "☁️",
+        Rain: "🌧️",
+        Drizzle: "🌦️",
+        Thunderstorm: "⛈️",
+        Snow: "❄️",
+        Mist: "🌫️",
+        Smoke: "🌫️",
+        Haze: "🌫️",
+        Dust: "🌫️",
+        Fog: "🌫️",
+        Sand: "🌫️",
+        Ash: "🌫️",
+        Squall: "💨",
+        Tornado: "🌪️"
+
+    };
+
+    return icons[condition] || "🌤️";
+
+}
+
+
+/* ==========================================
+17. 24-HOUR WEATHER FORECAST
+========================================== */
 
 async function getForecast() {
 
-    const requestNumber = ++forecastRequestNumber;
+    const url =
+        `${FORECAST_URL}?lat=${currentLatitude}` +
+        `&lon=${currentLongitude}` +
+        `&appid=${encodeURIComponent(API_KEY)}` +
+        `&units=metric`;
 
-    if (!API_KEY ||
-        API_KEY === "YOUR_NEW_OPENWEATHERMAP_API_KEY") {
+    const response = await fetch(url);
 
-        forecastStatus.textContent =
-            "Please configure your API key.";
+    const data = await response.json();
 
-        return;
-    }
+    if (!response.ok) {
 
-    try {
-
-        forecastStatus.textContent =
-            "Loading forecast...";
-
-        forecastContainer.innerHTML = "";
-
-        const url =
-            `${FORECAST_URL}?lat=${currentLat}&lon=${currentLng}&appid=${API_KEY}&units=metric`;
-
-        const response = await fetch(url);
-
-        if (!response.ok) {
-
-            if (response.status === 401) {
-                throw new Error(
-                    "Invalid OpenWeatherMap API key."
-                );
-            }
-
-            throw new Error(
-                `Forecast API error: ${response.status}`
-            );
-
-        }
-
-        const data = await response.json();
-
-        if (requestNumber !== forecastRequestNumber) return;
-
-        // OpenWeatherMap provides 3-hour forecast intervals.
-        // Eight periods represent approximately 24 hours.
-
-        data.list.slice(0, 8).forEach(item => {
-
-            const date = new Date(item.dt * 1000);
-
-            const time = date.toLocaleTimeString(
-                "en-PH",
-                {
-                    hour: "numeric",
-                    minute: "2-digit",
-                    timeZone: "Asia/Manila"
-                }
-            );
-
-            const icon = item.weather[0].icon;
-
-            const description =
-                item.weather[0].description;
-
-            const temp =
-                item.main.temp.toFixed(1);
-
-            const humidityValue =
-                item.main.humidity;
-
-            const rainAmount =
-                item.rain?.["3h"] ?? 0;
-
-            const windSpeed =
-                (item.wind.speed * 3.6).toFixed(1);
-
-            const iconURL =
-                `https://openweathermap.org/img/wn/${icon}@2x.png`;
-
-            // CREATE FORECAST CARD
-
-            const card =
-                document.createElement("div");
-
-            card.className = "forecast-card";
-
-            const timeElement =
-                document.createElement("h4");
-
-            timeElement.textContent = time;
-
-            const iconElement =
-                document.createElement("img");
-
-            iconElement.src = iconURL;
-            iconElement.alt = description;
-
-            const temperatureElement =
-                document.createElement("h3");
-
-            temperatureElement.textContent =
-                temp + " °C";
-
-            const conditionElement =
-                document.createElement("p");
-
-            conditionElement.textContent =
-                description;
-
-            const humidityElement =
-                document.createElement("p");
-
-            humidityElement.textContent =
-                "Humidity: " + humidityValue + "%";
-
-            const rainElement =
-                document.createElement("p");
-
-            rainElement.textContent =
-                "Rain: " + rainAmount + " mm";
-
-            const windElement =
-                document.createElement("p");
-
-            windElement.textContent =
-                "Wind: " + windSpeed + " km/h";
-
-            card.append(
-                timeElement,
-                iconElement,
-                temperatureElement,
-                conditionElement,
-                humidityElement,
-                rainElement,
-                windElement
-            );
-
-            forecastContainer.appendChild(card);
-
-        });
-
-        if (forecastLocation) {
-            forecastLocation.textContent =
-                currentLocationName;
-        }
-
-        forecastStatus.textContent =
-            "Forecast updated successfully";
-
-    } catch (error) {
-
-        if (requestNumber !== forecastRequestNumber) return;
-
-        console.error("Forecast Error:", error);
-
-        forecastStatus.textContent =
-            error.message ||
-            "Unable to retrieve forecast.";
+        throw new Error(
+            data.message || "Unable to retrieve forecast."
+        );
 
     }
+
+    forecastWeatherData = data;
+
+    displayForecast(data);
 
 }
 
 
-// ==========================================
-// 21. CALCULATE SOLAR DRYING SUITABILITY
-// ==========================================
+// Display next 24 hours of forecast data.
+
+function displayForecast(data) {
+
+    forecastContainer.innerHTML = "";
+
+    const next24Hours = data.list.slice(0, 8);
+
+    next24Hours.forEach(function (forecast) {
+
+        const date = new Date(
+            forecast.dt * 1000
+        );
+
+        const time = date.toLocaleTimeString(
+            "en-PH",
+            {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: true
+            }
+        );
+
+        const condition =
+            forecast.weather[0].main;
+
+        const icon =
+            getWeatherIcon(condition);
+
+        const temp =
+            Math.round(forecast.main.temp);
+
+        const rainProbability =
+            Math.round((forecast.pop || 0) * 100);
+
+        const card = document.createElement("article");
+
+        card.className = "forecast-card";
+
+        card.innerHTML = `
+            <p class="forecast-time">${time}</p>
+
+            <div class="forecast-icon">${icon}</div>
+
+            <h3>${temp}°C</h3>
+
+            <p>${condition}</p>
+
+            <p>Rain: ${rainProbability}%</p>
+        `;
+
+        forecastContainer.appendChild(card);
+
+    });
+
+    forecastStatus.textContent =
+        "Forecast updated";
+
+}
+
+
+/* ==========================================
+18. SOLAR DRYING SUITABILITY CALCULATOR
+========================================== */
+
+calculateButton.addEventListener("click", calculateSuitability);
+
 
 function calculateSuitability() {
 
     if (!currentWeatherData) {
 
-        alert("Please load weather data first.");
+        suitabilityStatus.textContent =
+            "Weather data is unavailable. Connect your API key first.";
 
         return;
+
     }
-
-    const selectedCrop = cropDropdown.value;
-
-    const profile = cropProfiles[selectedCrop];
-
-    if (!profile) return;
 
     const temp =
         currentWeatherData.main.temp;
@@ -1218,281 +963,207 @@ function calculateSuitability() {
     const humidityValue =
         currentWeatherData.main.humidity;
 
-    const windSpeed =
+    const windValue =
         currentWeatherData.wind.speed * 3.6;
 
-    const rainAmount =
-        currentWeatherData.rain?.["1h"] ?? 0;
+    const precipitation =
+        currentWeatherData.rain &&
+        currentWeatherData.rain["1h"] !== undefined
+            ? currentWeatherData.rain["1h"]
+            : 0;
 
+    const crop = cropDropdown.value;
 
-    // TEMPERATURE SCORE
+    // TEMPERATURE SCORE (0-100)
 
-    const tempScore = Math.max(
-        0,
-        100 - Math.abs(temp - profile.idealTemp) * 5
-    );
+    let temperatureScore;
 
-
-    // HUMIDITY SCORE
-
-    const humidityScore = Math.max(
-        0,
-        100 - Math.abs(
-            humidityValue - profile.idealHumidity
-        ) * 2
-    );
-
-
-    // RAIN SCORE
-
-    const rainScore = Math.max(
-        0,
-        100 - rainAmount * 20
-    );
-
-
-    // WIND SCORE
-
-    const windScore = Math.max(
-        0,
-        100 - Math.abs(windSpeed - 10) * 3
-    );
-
-
-    // SOLAR RADIATION IS UNAVAILABLE.
-    // Use only the four available weather indicators.
-    // The weights below are normalized to total 100%.
-
-    const totalScore =
-        (
-            tempScore * 0.15 +
-            humidityScore * 0.20 +
-            rainScore * 0.25 +
-            windScore * 0.10
-        ) / 0.70;
-
-    const finalScore =
-        Math.round(totalScore);
-
-
-    // DISPLAY SCORE
-
-    document.getElementById("score").textContent =
-        finalScore + "/100";
-
-
-    // UPDATE PROGRESS BAR
-
-    const scoreProgress =
-        document.getElementById("scoreProgress");
-
-    if (scoreProgress) {
-        scoreProgress.style.width =
-            finalScore + "%";
+    if (temp >= 30 && temp <= 38) {
+        temperatureScore = 100;
+    } else if (temp >= 25 && temp < 30) {
+        temperatureScore = 80;
+    } else if (temp > 38 && temp <= 42) {
+        temperatureScore = 70;
+    } else if (temp >= 20 && temp < 25) {
+        temperatureScore = 60;
+    } else {
+        temperatureScore = 30;
     }
 
+    // HUMIDITY SCORE (0-100)
+
+    let humidityScore;
+
+    if (humidityValue <= 50) {
+        humidityScore = 100;
+    } else if (humidityValue <= 60) {
+        humidityScore = 85;
+    } else if (humidityValue <= 70) {
+        humidityScore = 65;
+    } else if (humidityValue <= 80) {
+        humidityScore = 40;
+    } else {
+        humidityScore = 20;
+    }
+
+    // PRECIPITATION SCORE (0-100)
+
+    let rainScore;
+
+    if (precipitation === 0) {
+        rainScore = 100;
+    } else if (precipitation <= 0.5) {
+        rainScore = 70;
+    } else if (precipitation <= 2) {
+        rainScore = 40;
+    } else {
+        rainScore = 10;
+    }
+
+    // WIND SCORE (0-100)
+
+    let windScore;
+
+    if (windValue >= 5 && windValue <= 20) {
+        windScore = 100;
+    } else if (windValue < 5) {
+        windScore = 70;
+    } else if (windValue <= 30) {
+        windScore = 60;
+    } else {
+        windScore = 25;
+    }
+
+    // WEIGHTED SCORE
+
+    const totalScore = Math.round(
+
+        temperatureScore * 0.30 +
+        humidityScore * 0.25 +
+        rainScore * 0.30 +
+        windScore * 0.15
+
+    );
 
     // CLASSIFICATION
 
-    let classification;
-    let recommendation;
+    let result;
 
-    if (finalScore >= 80) {
+    if (totalScore >= 80) {
 
-        classification = "Highly Favorable";
+        result = "Highly Favorable";
 
-        recommendation =
-            "Current weather indicators are favorable for preliminary solar-drying assessment. Continue monitoring the forecast.";
+    } else if (totalScore >= 60) {
 
-    } else if (finalScore >= 60) {
+        result = "Moderately Favorable";
 
-        classification = "Moderately Favorable";
+    } else if (totalScore >= 40) {
 
-        recommendation =
-            "Weather conditions appear moderately suitable. Monitor humidity, rain, and wind before drying.";
-
-    } else if (finalScore >= 40) {
-
-        classification = "Marginally Favorable";
-
-        recommendation =
-            "Conditions may be challenging. Consider using a protected or covered solar dryer.";
+        result = "Marginally Favorable";
 
     } else {
 
-        classification = "Unfavorable";
-
-        recommendation =
-            "Current weather conditions are not favorable. Postpone outdoor drying if possible.";
+        result = "Unfavorable";
 
     }
 
+    // RECOMMENDATION
 
-    document.getElementById("classification").textContent =
-        classification;
+    let advice;
 
-    document.getElementById("recommendation").textContent =
-        recommendation;
+    if (totalScore >= 80) {
 
-    document.getElementById("limitations").textContent =
-        "Preliminary estimate using temperature, humidity, precipitation, and wind. Solar radiation is unavailable from this API endpoint. The crop profile values are illustrative and must be validated against crop-specific drying standards.";
+        advice =
+            `Current weather conditions in ${currentLocationName} ` +
+            `are favorable for preliminary ${crop} drying. ` +
+            `Continue monitoring weather changes and protect ` +
+            `the products from unexpected rain.`;
 
-    document.getElementById("suitabilityStatus").textContent =
-        "Analysis completed for " + selectedCrop +
-        " in " + currentLocationName + ".";
+    } else if (totalScore >= 60) {
+
+        advice =
+            `Conditions in ${currentLocationName} are moderately ` +
+            `favorable for ${crop} drying. Monitor humidity and ` +
+            `possible rainfall before starting.`;
+
+    } else if (totalScore >= 40) {
+
+        advice =
+            `Conditions in ${currentLocationName} are marginal. ` +
+            `Consider using a covered or improved solar drying ` +
+            `system for ${crop}.`;
+
+    } else {
+
+        advice =
+            `Current conditions are unfavorable for outdoor ` +
+            `${crop} drying. Consider postponing drying activities ` +
+            `or using a protected drying facility.`;
+
+    }
+
+    // DISPLAY RESULTS
+
+    scoreDisplay.textContent =
+        totalScore + "/100";
+
+    scoreProgress.style.width =
+        totalScore + "%";
+
+    classification.textContent = result;
+
+    recommendation.textContent = advice;
+
+    limitations.textContent =
+        "This preliminary estimate uses current temperature, " +
+        "humidity, precipitation, and wind speed. It does not " +
+        "measure solar radiation or account for crop-specific " +
+        "moisture requirements, drying equipment, or site conditions.";
+
+    suitabilityStatus.textContent =
+        `Analysis completed for ${crop} in ${currentLocationName}.`;
 
 }
 
 
-// ==========================================
-// 22. RESET SUITABILITY
-// ==========================================
+/* ==========================================
+19. AUTOMATIC WEATHER REFRESH
+========================================== */
 
-function resetSuitability() {
+// Refresh weather every 30 minutes.
 
-    const score =
-        document.getElementById("score");
+setInterval(function () {
 
-    const classification =
-        document.getElementById("classification");
-
-    const recommendation =
-        document.getElementById("recommendation");
-
-    const limitations =
-        document.getElementById("limitations");
-
-    const suitabilityStatus =
-        document.getElementById("suitabilityStatus");
-
-    const scoreProgress =
-        document.getElementById("scoreProgress");
-
-    if (score) {
-        score.textContent = "--/100";
+    if (API_KEY && !isWeatherLoading) {
+        loadWeatherData();
     }
-
-    if (scoreProgress) {
-        scoreProgress.style.width = "0%";
-    }
-
-    if (classification) {
-        classification.textContent =
-            "Waiting for analysis";
-    }
-
-    if (recommendation) {
-        recommendation.textContent =
-            "Select a location and calculate its suitability.";
-    }
-
-    if (limitations) {
-        limitations.textContent =
-            "The result is a preliminary weather-based estimate.";
-    }
-
-    if (suitabilityStatus) {
-        suitabilityStatus.textContent =
-            "Waiting for weather data.";
-    }
-
-}
-
-
-// ==========================================
-// 23. REFRESH WEATHER BUTTON
-// ==========================================
-
-if (refreshWeatherButton) {
-
-    refreshWeatherButton.addEventListener("click", function () {
-
-        getWeather();
-        getForecast();
-
-    });
-
-}
-
-
-// ==========================================
-// 24. CALCULATE BUTTON
-// ==========================================
-
-if (calculateButton) {
-
-    calculateButton.addEventListener(
-        "click",
-        calculateSuitability
-    );
-
-}
-
-
-// ==========================================
-// 25. CROP DROPDOWN EVENT
-// ==========================================
-
-if (cropDropdown) {
-
-    cropDropdown.addEventListener(
-        "change",
-        updateCrop
-    );
-
-}
-
-
-// ==========================================
-// 26. INITIALIZE APPLICATION
-// ==========================================
-
-function initializeApp() {
-
-    // Update selected crop.
-
-    updateCrop();
-
-    // Display all crop-specific locations.
-
-    displayCropLocations("All");
-
-    // Load initial weather.
-
-    getWeather();
-
-    // Load initial forecast.
-
-    getForecast();
-
-    // Fix Leaflet map sizing.
-
-    setTimeout(() => {
-
-        map.invalidateSize();
-
-    }, 300);
-
-}
-
-
-// ==========================================
-// 27. AUTOMATIC WEATHER REFRESH
-// ==========================================
-
-// Refresh weather and forecast every 30 minutes.
-
-setInterval(() => {
-
-    getWeather();
-
-    getForecast();
 
 }, 30 * 60 * 1000);
 
 
-// ==========================================
-// 28. START APPLICATION
-// ==========================================
+/* ==========================================
+20. INITIALIZE APPLICATION
+========================================== */
 
-initializeApp();
+document.addEventListener("DOMContentLoaded", function () {
+
+    initializeMap();
+
+    cropDisplay.textContent = cropDropdown.value;
+
+    // Load weather only if a saved API key exists.
+
+    if (API_KEY) {
+
+        loadWeatherData();
+
+    } else {
+
+        weatherStatus.textContent =
+            "Enter your OpenWeatherMap API key to start monitoring.";
+
+        forecastStatus.textContent = "Waiting for API key";
+
+    }
+
+});
